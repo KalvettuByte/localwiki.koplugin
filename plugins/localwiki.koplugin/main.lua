@@ -2893,14 +2893,20 @@ function LocalWiki:showInLookupWindow(results, query, boxes, dict_close_callback
             title = decode_html_entities(title:gsub("_", " "))
 
             local dict_name = _("Wikipedia (offline)")
+            local zim_label = nil
             if multi then
                 local label = zimDisplayName(base)
-                dict_name = string.format(_("Wikipedia (%s)"), label ~= "" and label or (base or ""))
+                zim_label = label ~= "" and label or (base or "")
+                dict_name = string.format(_("Wikipedia (%s)"), zim_label)
             end
 
             local item = {
                 dict = dict_name,
                 word = title,
+                _raw_word = title,
+                _raw_dict = dict_name,
+                _zim_label = zim_label,
+                _zim_base = (base or ""):gsub("%.[Zz][Ii][Mm]$", ""):gsub("_+", " "),
                 is_html = false,
                 is_wiki = true,
                 is_wiki_fullpage = false,
@@ -3012,6 +3018,39 @@ function LocalWiki:showInLookupWindow(results, query, boxes, dict_close_callback
         if word and word ~= "" then
             lookup_self:onClose(true)
             self:searchFromSelection(word, lookup_self.word_boxes)
+        end
+    end
+
+    if multi and type(lookup_window.showWikiResultsMenu) == "function" then
+        local orig_showWikiResultsMenu = lookup_window.showWikiResultsMenu
+        lookup_window.showWikiResultsMenu = function(lookup_self)
+            if type(lookup_self.onShowResultsMenu) == "function" then
+                for _i, r in ipairs(lookup_self.results or {}) do
+                    if r._zim_base and r._zim_base ~= "" then
+                        r.dict = r._zim_base
+                    end
+                end
+                local ok, err = pcall(lookup_self.onShowResultsMenu, lookup_self)
+                for _i, r in ipairs(lookup_self.results or {}) do
+                    if r._raw_dict then
+                        r.dict = r._raw_dict
+                    end
+                end
+                if not ok then error(err) end
+                return
+            end
+            for _i, r in ipairs(lookup_self.results or {}) do
+                if r._raw_word and r._zim_label and r._zim_label ~= "" then
+                    r.word = string.format("%s (%s)", r._raw_word, r._zim_label)
+                end
+            end
+            local ok, err = pcall(orig_showWikiResultsMenu, lookup_self)
+            for _i, r in ipairs(lookup_self.results or {}) do
+                if r._raw_word then
+                    r.word = r._raw_word
+                end
+            end
+            if not ok then error(err) end
         end
     end
 
